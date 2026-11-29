@@ -45,7 +45,7 @@ def asegurar_disco(uid):
         metadata=client.V1ObjectMeta(name=f"disco-{uid}", labels=_labels(uid)),
         spec=client.V1PersistentVolumeClaimSpec(
             access_modes=["ReadWriteOnce"], storage_class_name=STORAGE_CLASS,
-            resources=client.V1ResourceRequirements(requests={"storage": STORAGE_SIZE}))))
+            resources=client.V1VolumeResourceRequirements(requests={"storage": STORAGE_SIZE}))))
 
 
 def clave(uid):
