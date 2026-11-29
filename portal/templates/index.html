@@ -1,0 +1,75 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prácticas en la nube</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#f4f6f8;margin:0;color:#202124}
+header{background:#1a73e8;color:#fff;padding:1rem 2rem;display:flex;justify-content:space-between;align-items:center}
+main{max-width:760px;margin:2rem auto;padding:0 1rem;display:grid;gap:1rem}
+.card{background:#fff;border-radius:12px;padding:1.5rem;box-shadow:0 2px 12px #0001}
+button{padding:.7rem 1.2rem;font-size:1rem;border-radius:8px;border:0;cursor:pointer;background:#1a73e8;color:#fff}
+button.sec{background:#e8eaed;color:#202124}button:disabled{opacity:.5;cursor:wait}
+.estado{font-weight:600}.Corriendo{color:#188038}.Pendiente{color:#b06000}.Detenido{color:#5f6368}
+code{background:#f1f3f4;padding:.2rem .5rem;border-radius:6px}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:.4rem;border-bottom:1px solid #eee}
+input{padding:.5rem;border-radius:6px;border:1px solid #ccd}
+</style></head><body>
+<header><b>Plataforma de prácticas · {{ uid }}</b>
+<form method="post" action="/logout"><button class="sec">Salir</button></form></header>
+<main>
+<div class="card">
+  <h3>Mi entorno</h3>
+  <p>Estado: <span id="estado" class="estado Detenido">…</span></p>
+  <p id="info" hidden>
+    Enlace: <a id="url" target="_blank" rel="noopener"></a><br>
+    Clave del IDE: <code id="clave"></code><br>
+    Límites: <span id="lim"></span> · Se apaga tras <span id="idle"></span> min sin uso. Tus archivos se conservan.
+  </p>
+  <p id="msg" style="color:#b3261e"></p>
+  <button id="btnIniciar">Iniciar entorno</button>
+  <button id="btnApagar" class="sec">Apagar</button>
+</div>
+{% if rol == 'docente' %}
+<div class="card">
+  <h3>Docente · entornos activos</h3>
+  <table><thead><tr><th>Usuario</th><th>Fase</th><th>Inicio</th><th></th></tr></thead><tbody id="activos"></tbody></table>
+</div>
+<div class="card">
+  <h3>Docente · crear usuarios</h3>
+  <form id="fNuevo"><input name="usuario" placeholder="usuario" required>
+  <input name="password" type="password" placeholder="contraseña" required>
+  <button>Crear</button></form>
+  <p>O sube un CSV (<code>usuario,password</code>): <input type="file" id="csv" accept=".csv"></p>
+  <p id="msgAdmin"></p>
+</div>
+{% endif %}
+</main>
+<script>
+const $=id=>document.getElementById(id);
+async function api(m,u,b){const r=await fetch(u,{method:m,body:b});
+  if(!r.ok){let t=await r.text();try{t=JSON.parse(t).detail}catch(e){}throw new Error(t)}return r.json()}
+async function refrescar(){
+  try{const e=await api('GET','/entorno');
+    $('estado').textContent=e.estado==='Pendiente'?'Preparando tu entorno… (puede tardar 1-2 min)':e.estado;
+    $('estado').className='estado '+e.estado;
+    $('info').hidden=!e.url;
+    if(e.url){$('url').href=e.url;$('url').textContent=e.url;$('clave').textContent=e.clave||'';
+      $('lim').textContent=e.cpu+' CPU · '+e.memoria+' RAM';$('idle').textContent=Math.round(e.inactividad_s/60)}
+    $('btnIniciar').disabled=e.estado!=='Detenido';$('btnApagar').disabled=e.estado==='Detenido';
+  }catch(e){$('msg').textContent=e.message}
+}
+$('btnIniciar').onclick=async()=>{$('msg').textContent='';$('btnIniciar').disabled=true;
+  try{await api('POST','/entorno')}catch(e){$('msg').textContent=e.message}refrescar()};
+$('btnApagar').onclick=async()=>{await api('DELETE','/entorno');refrescar()};
+setInterval(refrescar,3000);refrescar();
+{% if rol == 'docente' %}
+async function admin(){try{const l=await api('GET','/admin/entornos');
+  $('activos').innerHTML=l.map(x=>`<tr><td>${x.usuario}</td><td>${x.fase}</td><td>${x.inicio||''}</td>
+  <td><button class="sec" onclick="api('DELETE','/admin/entorno/${x.usuario}').then(admin)">Apagar</button></td></tr>`).join('')}catch(e){}}
+setInterval(admin,5000);admin();
+$('fNuevo').onsubmit=async ev=>{ev.preventDefault();
+  try{await api('POST','/admin/usuarios',new FormData(ev.target));$('msgAdmin').textContent='Usuario creado';ev.target.reset()}
+  catch(e){$('msgAdmin').textContent=e.message}};
+$('csv').onchange=async ev=>{const f=new FormData();f.append('archivo',ev.target.files[0]);
+  try{const r=await api('POST','/admin/usuarios/csv',f);$('msgAdmin').textContent=`Creados: ${r.creados}. Errores: ${r.errores.length}`}
+  catch(e){$('msgAdmin').textContent=e.message}};
+{% endif %}
+</script></body></html>
